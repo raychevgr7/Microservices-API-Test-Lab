@@ -47,4 +47,4 @@ infrastructure                  Docker Compose, PostgreSQL and Keycloak assets
 
 ## Production hardening deferred from v1
 
-Kafka publication is not protected by a transactional outbox, events have no idempotency key, and consumer retry/DLQ behavior is not yet implemented. Those concerns are explicit next steps for a production version.
+Order state and its event are stored in one transaction. The outbox publisher retries delivery; Inventory persists reservation results by order ID, and Notification prevents duplicate order-status projections. Pending orders are retried after transient failures. Kafka consumer failures are retried and then sent to a dead-letter topic; operators must inspect and replay them deliberately. Production TLS, Kafka authentication, operational monitoring and automated dead-letter replay remain to be implemented.

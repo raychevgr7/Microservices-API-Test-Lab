@@ -2,6 +2,7 @@ package dev.georgi.portfolio.notification;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,17 +18,17 @@ class NotificationRepository {
     void insert(Notification notification) {
         jdbcTemplate.update("""
                 INSERT INTO notification (id, order_id, customer_id, type, message, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (order_id, type) DO NOTHING
                 """, notification.id(), notification.orderId(), notification.customerId(), notification.type(),
-                notification.message(), notification.createdAt());
+                notification.message(), Timestamp.from(notification.createdAt()));
     }
 
     List<Notification> findByCustomerId(String customerId) {
         return jdbcTemplate.query("SELECT * FROM notification WHERE customer_id = ? ORDER BY created_at", mapper, customerId);
     }
 
-    List<Notification> findByOrderId(UUID orderId) {
-        return jdbcTemplate.query("SELECT * FROM notification WHERE order_id = ? ORDER BY created_at", mapper, orderId);
+    List<Notification> findByOrderIdAndCustomerId(UUID orderId, String customerId) {
+        return jdbcTemplate.query("SELECT * FROM notification WHERE order_id = ? AND customer_id = ? ORDER BY created_at", mapper, orderId, customerId);
     }
 
     private final RowMapper<Notification> mapper = this::map;

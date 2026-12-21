@@ -1,0 +1,4 @@
+FROM curlimages/curl:8.12.1
+USER root
+RUN apk add --no-cache jq
+USER 101:102

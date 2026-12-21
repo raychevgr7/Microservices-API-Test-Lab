@@ -55,7 +55,7 @@ Each service owns its schema (`orders`, `inventory`, or `notifications`) and its
 - PostgreSQL, Flyway, Docker Compose and Keycloak
 - Maven, JUnit 5, Testcontainers, RestAssured and Awaitility
 
-## Testing strategy
+## Planned testing strategy
 
 - Order integration tests cover the REST API, PostgreSQL and a real gRPC Inventory dependency.
 - Inventory integration tests call the generated blocking gRPC stub against PostgreSQL and cover atomic stock reservation.
@@ -65,10 +65,10 @@ Each service owns its schema (`orders`, `inventory`, or `notifications`) and its
 
 ## End-to-end scenario
 
-1. A client submits `POST /api/orders` through the Gateway with a JWT.
+1. A client submits `POST /api/orders` through the Gateway with a JWT and an `Idempotency-Key` header. The key must contain 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`.
 2. Order Service saves a `PENDING` order and calls Inventory Service through gRPC.
 3. Inventory Service atomically reserves stock or reports insufficient stock.
-4. Order Service persists `CONFIRMED` or `REJECTED`, then publishes `OrderStatusChanged` to Kafka.
+4. Order Service persists `CONFIRMED` or `REJECTED` and an outbox event in one transaction. A background publisher sends it to Kafka.
 5. Notification Service consumes the event and writes a notification projection.
 6. The client queries that projection through `POST /graphql` on the Gateway.
 
@@ -82,7 +82,7 @@ WHERE sku = :sku AND available_quantity >= :quantity;
 
 ## Deliberate v1 limits
 
-This project intentionally omits payment, multi-line orders, compensation, centralized logging and a frontend. Transactional outbox, Kafka retry/DLQ handling, consumer idempotency and exactly-once processing are explicit production-hardening extensions; they are not represented as solved problems in this project.
+This project intentionally omits payment, multi-line orders, centralized logging and a frontend. The outbox delivers events at least once; the notification projection handles duplicates. Failed Kafka records are retried and then sent to `order-status-changed.DLT`. If dead-letter publication fails, processing remains blocked until Kafka is available. Exactly-once delivery is not implemented.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete design.
 
@@ -95,7 +95,13 @@ Copy-Item .env.example .env
 docker compose -f infrastructure/docker-compose.yml --env-file .env up -d
 ```
 
-PostgreSQL and Keycloak bind to `127.0.0.1` only. Flyway uses a dedicated migrator role; each running service uses a separate role with DML-only access to its own schema. The Gateway permits unauthenticated health and info checks only; every business endpoint requires a valid JWT.
+Gateway and Keycloak bind to `127.0.0.1`; PostgreSQL and Kafka have no host port. Separate Flyway jobs use migrator roles; running services use DML-only roles. Order and Notification services also validate JWTs. The order `customerId` must match the token subject; notification reads are scoped to that subject. If Inventory is unavailable, an order can return HTTP 202 with `PENDING`; query `GET /api/orders/{id}` for its current status.
+
+Compose is for local development: Keycloak runs in development mode and internal Kafka and gRPC traffic is unencrypted. It is not a production deployment configuration.
+
+Each customer must use a new `Idempotency-Key` for each new order and reuse it for retries. Reusing the key with a different SKU or quantity returns HTTP 409. A retry of the same request returns the current state of the existing order. Pending reservations are retried with bounded exponential delay; permanent failures still need operator monitoring.
+
+Kafka data is kept in the named `kafka-data` volume. The Gateway and services require the `microservices-api` token audience; the local Keycloak bootstrap configures it for the test client. To recover a dead-letter record, an operator should inspect the topic and error headers, correct the root cause or payload, and deliberately republish the corrected record to `order-status-changed`. Dead-letter records can contain customer data and need appropriate access controls and retention. Alerting and an automated replay tool are not provided.
 
 ## Repository layout
 

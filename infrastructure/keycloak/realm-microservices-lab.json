@@ -6,14 +6,28 @@
       "clientId": "e2e-tests",
       "enabled": true,
       "publicClient": true,
-      "directAccessGrantsEnabled": true
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "microservices-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {"included.custom.audience": "microservices-api", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
     }
   ],
   "users": [
     {
+      "id": "2ce84134-91c3-4f20-b4f3-46f77eab5d58",
       "username": "e2e-user",
+      "firstName": "E2E",
+      "lastName": "User",
+      "email": "e2e-user@example.test",
       "enabled": true,
-      "credentials": [{"type": "password", "value": "e2e-password", "temporary": false}]
+      "emailVerified": true,
+      "requiredActions": []
     }
   ]
 }

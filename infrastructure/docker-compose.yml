@@ -15,12 +15,13 @@ services:
       NOTIFICATIONS_APP_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD in .env}
     volumes:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
-    ports: ["127.0.0.1:5432:5432"]
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d microservices_lab"]
       interval: 5s
       timeout: 3s
       retries: 20
+    networks: [backend]
 
   kafka:
     image: apache/kafka:3.9.0
@@ -34,11 +35,15 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
       interval: 10s
       timeout: 5s
       retries: 20
+    networks: [backend]
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.1
@@ -46,6 +51,153 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://keycloak:8080
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     ports: ["127.0.0.1:8180:8080"]
+    networks: [backend, edge]
+
+  keycloak-test-user-bootstrap:
+    build:
+      context: ./keycloak
+      dockerfile: Dockerfile.bootstrap
+    entrypoint: ["/bin/sh", "/bootstrap/bootstrap-test-user.sh"]
+    volumes:
+      - ./keycloak/bootstrap-test-user.sh:/bootstrap/bootstrap-test-user.sh:ro
+    environment:
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      E2E_TEST_USER_PASSWORD: ${E2E_TEST_USER_PASSWORD:?Set E2E_TEST_USER_PASSWORD in .env}
+    depends_on:
+      keycloak:
+        condition: service_started
+    networks: [backend]
+
+  inventory-migrate:
+    image: flyway/flyway:10.20.1
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/microservices_lab
+      FLYWAY_USER: inventory_migrator
+      FLYWAY_PASSWORD: ${INVENTORY_MIGRATOR_PASSWORD:?Set INVENTORY_MIGRATOR_PASSWORD in .env}
+      FLYWAY_SCHEMAS: inventory
+      FLYWAY_DEFAULT_SCHEMA: inventory
+    volumes:
+      - ../services/inventory-service/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  orders-migrate:
+    image: flyway/flyway:10.20.1
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/microservices_lab
+      FLYWAY_USER: orders_migrator
+      FLYWAY_PASSWORD: ${ORDERS_MIGRATOR_PASSWORD:?Set ORDERS_MIGRATOR_PASSWORD in .env}
+      FLYWAY_SCHEMAS: orders
+      FLYWAY_DEFAULT_SCHEMA: orders
+    volumes:
+      - ../services/order-service/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  notifications-migrate:
+    image: flyway/flyway:10.20.1
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/microservices_lab
+      FLYWAY_USER: notifications_migrator
+      FLYWAY_PASSWORD: ${NOTIFICATIONS_MIGRATOR_PASSWORD:?Set NOTIFICATIONS_MIGRATOR_PASSWORD in .env}
+      FLYWAY_SCHEMAS: notifications
+      FLYWAY_DEFAULT_SCHEMA: notifications
+    volumes:
+      - ../services/notification-service/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: services/inventory-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=inventory
+      INVENTORY_DB_USERNAME: inventory_app
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      INVENTORY_GRPC_PORT: "9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inventory-migrate:
+        condition: service_completed_successfully
+    networks: [backend]
+
+  order-service:
+    build:
+      context: ..
+      dockerfile: services/order-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=orders
+      ORDERS_DB_USERNAME: orders_app
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?Set ORDERS_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INVENTORY_GRPC_TARGET: inventory-service:9090
+    depends_on:
+      postgres:
+        condition: service_healthy
+      orders-migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+    networks: [backend]
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=notifications
+      NOTIFICATIONS_DB_USERNAME: notifications_app
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      notifications-migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    networks: [backend]
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microservices-lab
+    depends_on:
+      keycloak-test-user-bootstrap:
+        condition: service_completed_successfully
+      order-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [backend, edge]
+
+networks:
+  backend:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  kafka-data:

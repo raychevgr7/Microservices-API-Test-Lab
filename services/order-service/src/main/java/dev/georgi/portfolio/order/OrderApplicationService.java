@@ -1,45 +1,45 @@
 package dev.georgi.portfolio.order;
 
-import dev.georgi.portfolio.events.OrderStatusChanged;
-import dev.georgi.portfolio.inventory.v1.InventoryServiceGrpc;
-import dev.georgi.portfolio.inventory.v1.ReservationStatus;
-import dev.georgi.portfolio.inventory.v1.ReserveInventoryRequest;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class OrderApplicationService {
     static final String TOPIC = "order-status-changed";
 
     private final OrderRepository orderRepository;
-    private final InventoryServiceGrpc.InventoryServiceBlockingStub inventory;
-    private final KafkaTemplate<String, OrderStatusChanged> kafkaTemplate;
+    private final OrderRecovery recovery;
+    private final TransactionTemplate transactions;
 
-    OrderApplicationService(OrderRepository orderRepository,
-                            InventoryServiceGrpc.InventoryServiceBlockingStub inventory,
-                            KafkaTemplate<String, OrderStatusChanged> kafkaTemplate) {
+    OrderApplicationService(OrderRepository orderRepository, OrderRecovery recovery, TransactionTemplate transactions) {
         this.orderRepository = orderRepository;
-        this.inventory = inventory;
-        this.kafkaTemplate = kafkaTemplate;
+        this.recovery = recovery;
+        this.transactions = transactions;
     }
 
-    @Transactional
-    OrderResponse create(CreateOrderRequest request) {
+    OrderResponse create(CreateOrderRequest request, String idempotencyKey) {
         UUID id = UUID.randomUUID();
         Instant createdAt = Instant.now();
-        orderRepository.insert(id, request, "PENDING", createdAt);
-
-        var reservation = inventory.reserveInventory(ReserveInventoryRequest.newBuilder()
-                .setSku(request.sku())
-                .setQuantity(request.quantity())
-                .build());
-        String status = reservation.getStatus() == ReservationStatus.RESERVED ? "CONFIRMED" : "REJECTED";
-        orderRepository.updateStatus(id, status);
-        kafkaTemplate.send(TOPIC, id.toString(), new OrderStatusChanged(
-                id, request.customerId(), request.sku(), request.quantity(), status, createdAt));
-        return new OrderResponse(id, request.customerId(), request.sku(), request.quantity(), status, createdAt);
+        OrderResponse order = transactions.execute(tx -> {
+            if (orderRepository.insert(id, request, idempotencyKey, createdAt))
+                return new OrderResponse(id, request.customerId(), request.sku(), request.quantity(), "PENDING", createdAt);
+            OrderResponse existing = orderRepository.findByKey(request.customerId(), idempotencyKey);
+            if (!existing.sku().equals(request.sku()) || existing.quantity() != request.quantity())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency key already used with a different request");
+            return existing;
+        });
+        if (!"PENDING".equals(order.status())) return order;
+        try {
+            OrderResponse result = transactions.execute(tx -> recovery.process(order.id()));
+            if (result != null) return result;
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Order {} remains pending for retry", order.id(), e);
+            recovery.defer(order.id());
+        }
+        return order;
     }
 }

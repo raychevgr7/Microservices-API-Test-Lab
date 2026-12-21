@@ -8,9 +8,7 @@ spring:
     username: ${INVENTORY_DB_USERNAME:inventory_app}
     password: ${INVENTORY_DB_PASSWORD}
   flyway:
-    default-schema: inventory
-    user: ${INVENTORY_MIGRATOR_USERNAME:inventory_migrator}
-    password: ${INVENTORY_MIGRATOR_PASSWORD}
+    enabled: false
 management:
   endpoints.web.exposure.include: health,info,prometheus
 inventory:

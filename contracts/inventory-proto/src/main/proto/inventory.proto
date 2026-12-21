@@ -13,6 +13,7 @@ service InventoryService {
 message ReserveInventoryRequest {
   string sku = 1;
   int32 quantity = 2;
+  string reservation_id = 3;
 }
 
 enum ReservationStatus {

@@ -18,14 +18,14 @@ class InventoryGrpcEndpoint extends InventoryServiceGrpc.InventoryServiceImplBas
     @Override
     public void reserveInventory(ReserveInventoryRequest request,
                                  StreamObserver<ReserveInventoryResponse> observer) {
-        if (request.getSku().isBlank() || request.getQuantity() <= 0) {
+        if (request.getSku().isBlank() || request.getQuantity() <= 0 || request.getReservationId().isBlank()) {
             observer.onError(io.grpc.Status.INVALID_ARGUMENT
                     .withDescription("sku must be set and quantity must be positive")
                     .asRuntimeException());
             return;
         }
 
-        var remaining = stockRepository.reserve(request.getSku(), request.getQuantity());
+        var remaining = stockRepository.reserve(request.getReservationId(), request.getSku(), request.getQuantity());
         ReserveInventoryResponse response = remaining
                 .map(quantity -> ReserveInventoryResponse.newBuilder()
                         .setStatus(ReservationStatus.RESERVED)
