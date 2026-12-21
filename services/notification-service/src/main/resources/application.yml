@@ -19,8 +19,9 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
-        spring.json.value.default.type: dev.georgi.portfolio.events.OrderStatusChanged
-        spring.json.trusted.packages: dev.georgi.portfolio.events
+        spring.json.value.default.type: dev.portfolio.events.OrderStatusChanged
+        spring.json.trusted.packages: dev.portfolio.events
+        spring.json.use.type.headers: false
   graphql.path: /graphql
 management:
   endpoints.web.exposure.include: health,info,prometheus

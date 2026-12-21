@@ -3,7 +3,7 @@ syntax = "proto3";
 package inventory.v1;
 
 option java_multiple_files = true;
-option java_package = "dev.georgi.portfolio.inventory.v1";
+option java_package = "dev.portfolio.inventory.v1";
 option java_outer_classname = "InventoryProto";
 
 service InventoryService {
