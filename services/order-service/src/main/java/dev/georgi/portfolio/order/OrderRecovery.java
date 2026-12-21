@@ -65,17 +65,30 @@ class OrderRecovery {
     @Scheduled(fixedDelayString = "${orders.outbox-delay-ms:2000}")
     void publishOutbox() {
         try {
-            transactions.executeWithoutResult(tx -> {
-                var rows = jdbc.query("SELECT order_id, payload FROM outbox WHERE published_at IS NULL ORDER BY order_id FOR UPDATE SKIP LOCKED LIMIT 1",
-                        (rs, n) -> new Outbox(rs.getObject(1, UUID.class), rs.getString(2)));
-                if (rows.isEmpty()) return;
-                var row = rows.get(0);
-                try { kafka.send(OrderApplicationService.TOPIC, row.id().toString(), json.readValue(row.payload(), OrderStatusChanged.class)).get(15, TimeUnit.SECONDS); }
-                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException("Outbox interrupted", e); }
-                catch (Exception e) { throw new IllegalStateException("Outbox publishing failed", e); }
-                jdbc.update("UPDATE outbox SET published_at = CURRENT_TIMESTAMP WHERE order_id = ?", row.id());
-            });
+            for (int i = 0; i < 10; i++) {
+                Boolean processed = transactions.execute(tx -> publishNextOutbox());
+                if (!Boolean.TRUE.equals(processed)) break;
+            }
         } catch (RuntimeException e) { log.warn("Outbox event will be retried", e); }
+    }
+
+    private boolean publishNextOutbox() {
+        var rows = jdbc.query("SELECT order_id, payload FROM outbox WHERE published_at IS NULL AND next_retry_at <= CURRENT_TIMESTAMP ORDER BY next_retry_at, order_id FOR UPDATE SKIP LOCKED LIMIT 1",
+                (rs, n) -> new Outbox(rs.getObject(1, UUID.class), rs.getString(2)));
+        if (rows.isEmpty()) return false;
+        var row = rows.get(0);
+        try {
+            kafka.send(OrderApplicationService.TOPIC, row.id().toString(), json.readValue(row.payload(), OrderStatusChanged.class)).get(15, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Outbox interrupted", e);
+        } catch (Exception e) {
+            log.warn("Outbox event for order {} failed ({}); scheduling retry", row.id(), e.getClass().getSimpleName());
+            jdbc.update("UPDATE outbox SET retry_count = retry_count + 1, next_retry_at = clock_timestamp() + (LEAST(300, 5 * power(2, LEAST(retry_count, 6))) * INTERVAL '1 second') WHERE order_id = ? AND published_at IS NULL", row.id());
+            return true;
+        }
+        jdbc.update("UPDATE outbox SET published_at = CURRENT_TIMESTAMP WHERE order_id = ?", row.id());
+        return true;
     }
     private record Outbox(UUID id, String payload) {}
 }

@@ -35,6 +35,15 @@ class OrderApplicationServiceTest {
     }
 
     @Test
+    void repeatedPendingOrderDoesNotBypassScheduledBackoff() {
+        var existing = new OrderResponse(UUID.randomUUID(), "customer", "SKU", 2, "PENDING", Instant.now());
+        when(repository.insert(any(), any(), eq("key-1"), any())).thenReturn(false);
+        when(repository.findByKey("customer", "key-1")).thenReturn(existing);
+        assertEquals(existing, service.create(new CreateOrderRequest("customer", "SKU", 2), "key-1"));
+        verifyNoInteractions(recovery);
+    }
+
+    @Test
     void repeatedKeyWithDifferentPayloadIsRejected() {
         when(repository.insert(any(), any(), eq("key-1"), any())).thenReturn(false);
         when(repository.findByKey("customer", "key-1")).thenReturn(new OrderResponse(UUID.randomUUID(), "customer", "SKU", 2, "CONFIRMED", Instant.now()));

@@ -101,6 +101,8 @@ Compose is for local development: Keycloak runs in development mode and internal
 
 Each customer must use a new `Idempotency-Key` for each new order and reuse it for retries. Reusing the key with a different SKU or quantity returns HTTP 409. A retry of the same request returns the current state of the existing order. Pending reservations are retried with bounded exponential delay; permanent failures still need operator monitoring.
 
+Outbox events are published in batches, with a separate retry schedule for each failed event. Delivery is at least once, so consumers must remain idempotent. Local Keycloak bootstrap stops after 30 failed authentication attempts by default; `KEYCLOAK_BOOTSTRAP_MAX_ATTEMPTS` can override that limit.
+
 Kafka data is kept in the named `kafka-data` volume. The Gateway and services require the `microservices-api` token audience; the local Keycloak bootstrap configures it for the test client. To recover a dead-letter record, an operator should inspect the topic and error headers, correct the root cause or payload, and deliberately republish the corrected record to `order-status-changed`. Dead-letter records can contain customer data and need appropriate access controls and retention. Alerting and an automated replay tool are not provided.
 
 ## Repository layout

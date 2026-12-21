@@ -24,15 +24,16 @@ class OrderApplicationService {
     OrderResponse create(CreateOrderRequest request, String idempotencyKey) {
         UUID id = UUID.randomUUID();
         Instant createdAt = Instant.now();
-        OrderResponse order = transactions.execute(tx -> {
+        Creation creation = transactions.execute(tx -> {
             if (orderRepository.insert(id, request, idempotencyKey, createdAt))
-                return new OrderResponse(id, request.customerId(), request.sku(), request.quantity(), "PENDING", createdAt);
+                return new Creation(new OrderResponse(id, request.customerId(), request.sku(), request.quantity(), "PENDING", createdAt), true);
             OrderResponse existing = orderRepository.findByKey(request.customerId(), idempotencyKey);
             if (!existing.sku().equals(request.sku()) || existing.quantity() != request.quantity())
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency key already used with a different request");
-            return existing;
+            return new Creation(existing, false);
         });
-        if (!"PENDING".equals(order.status())) return order;
+        OrderResponse order = creation.order();
+        if (!creation.created()) return order;
         try {
             OrderResponse result = transactions.execute(tx -> recovery.process(order.id()));
             if (result != null) return result;
@@ -42,4 +43,6 @@ class OrderApplicationService {
         }
         return order;
     }
+
+    private record Creation(OrderResponse order, boolean created) {}
 }

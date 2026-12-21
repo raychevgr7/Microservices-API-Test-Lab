@@ -1,12 +1,20 @@
 #!/bin/sh
 set -eu
 
+max_attempts="${KEYCLOAK_BOOTSTRAP_MAX_ATTEMPTS:-30}"
+case "$max_attempts" in ''|*[!0-9]*|0) echo 'KEYCLOAK_BOOTSTRAP_MAX_ATTEMPTS must be a positive integer' >&2; exit 1 ;; esac
+attempt=1
 until response="$(curl -fsS --connect-timeout 2 --max-time 5 \
   --request POST http://keycloak:8080/realms/master/protocol/openid-connect/token \
   --data-urlencode grant_type=password \
   --data-urlencode client_id=admin-cli \
   --data-urlencode "username=${KEYCLOAK_ADMIN_USERNAME}" \
   --data-urlencode "password=${KEYCLOAK_ADMIN_PASSWORD}")"; do
+  if [ "$attempt" -ge "$max_attempts" ]; then
+    echo "Keycloak admin authentication failed after ${attempt} attempts; check availability and credentials." >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
   sleep 2
 done
 
