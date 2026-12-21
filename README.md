@@ -55,13 +55,19 @@ Each service owns its schema (`orders`, `inventory`, or `notifications`) and its
 - PostgreSQL, Flyway, Docker Compose and Keycloak
 - Maven, JUnit 5, Testcontainers, RestAssured and Awaitility
 
+## Running tests
+
+Run `mvn verify` from the repository root with Docker running. Tests use isolated Testcontainers instances and do not require or modify the Compose database. The test Docker client uses API version 1.44 and requires a compatible Docker Engine.
+
+- Order integration tests use PostgreSQL, the actual role setup and Flyway migrations to verify idempotency and outbox recovery; their Kafka and Inventory dependencies are mocked.
+- Inventory integration tests exercise the real gRPC server, generated client, PostgreSQL and concurrent reservations.
+- Notification integration tests use a Kafka broker and PostgreSQL to verify event projection, duplicates, GraphQL ownership and dead-letter delivery; the GraphQL test uses a mock JWT decoder.
+- Gateway and Order security tests run their Spring Security chains with signed test tokens and a local test JWKS endpoint; they do not start Keycloak.
+
 ## Planned testing strategy
 
 - Order integration tests cover the REST API, PostgreSQL and a real gRPC Inventory dependency.
-- Inventory integration tests call the generated blocking gRPC stub against PostgreSQL and cover atomic stock reservation.
-- Notification integration tests publish a Kafka event, wait for the projection and query GraphQL.
 - Gateway E2E tests obtain a Keycloak token, create an order through the public entry point and wait until the corresponding notification is visible.
-- The concurrency test asserts that 10 simultaneous requests against stock of 5 produce exactly 5 confirmations and 5 rejections, with stock never negative.
 
 ## End-to-end scenario
 
