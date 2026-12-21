@@ -1,0 +1,19 @@
+{
+  "realm": "microservices-lab",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "e2e-tests",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "e2e-user",
+      "enabled": true,
+      "credentials": [{"type": "password", "value": "e2e-password", "temporary": false}]
+    }
+  ]
+}

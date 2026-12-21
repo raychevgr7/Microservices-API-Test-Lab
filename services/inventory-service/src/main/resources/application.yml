@@ -1,0 +1,17 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=inventory}
+    username: ${INVENTORY_DB_USERNAME:inventory_app}
+    password: ${INVENTORY_DB_PASSWORD}
+  flyway:
+    default-schema: inventory
+    user: ${INVENTORY_MIGRATOR_USERNAME:inventory_migrator}
+    password: ${INVENTORY_MIGRATOR_PASSWORD}
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+inventory:
+  grpc-port: 9090

@@ -1,0 +1,25 @@
+server:
+  port: 8083
+spring:
+  application.name: notification-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=notifications}
+    username: ${NOTIFICATIONS_DB_USERNAME:notifications_app}
+    password: ${NOTIFICATIONS_DB_PASSWORD}
+  flyway:
+    default-schema: notifications
+    user: ${NOTIFICATIONS_MIGRATOR_USERNAME:notifications_migrator}
+    password: ${NOTIFICATIONS_MIGRATOR_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.value.default.type: dev.georgi.portfolio.events.OrderStatusChanged
+        spring.json.trusted.packages: dev.georgi.portfolio.events
+  graphql.path: /graphql
+management:
+  endpoints.web.exposure.include: health,info,prometheus

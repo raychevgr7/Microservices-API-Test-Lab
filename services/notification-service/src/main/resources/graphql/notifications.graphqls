@@ -1,0 +1,13 @@
+type Query {
+  notifications(customerId: String!): [Notification!]!
+  notificationsByOrder(orderId: ID!): [Notification!]!
+}
+
+type Notification {
+  id: ID!
+  orderId: ID!
+  customerId: String!
+  type: String!
+  message: String!
+  createdAt: String!
+}

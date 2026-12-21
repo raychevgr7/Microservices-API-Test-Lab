@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option java_multiple_files = true;
+option java_package = "dev.georgi.portfolio.inventory.v1";
+option java_outer_classname = "InventoryProto";
+
+service InventoryService {
+  rpc ReserveInventory(ReserveInventoryRequest) returns (ReserveInventoryResponse);
+}
+
+message ReserveInventoryRequest {
+  string sku = 1;
+  int32 quantity = 2;
+}
+
+enum ReservationStatus {
+  RESERVATION_STATUS_UNSPECIFIED = 0;
+  RESERVED = 1;
+  INSUFFICIENT_STOCK = 2;
+}
+
+message ReserveInventoryResponse {
+  ReservationStatus status = 1;
+  int32 remaining_quantity = 2;
+}

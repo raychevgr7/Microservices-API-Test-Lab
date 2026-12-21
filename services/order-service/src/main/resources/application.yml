@@ -1,0 +1,21 @@
+server:
+  port: 8081
+spring:
+  application.name: order-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/microservices_lab?currentSchema=orders}
+    username: ${ORDERS_DB_USERNAME:orders_app}
+    password: ${ORDERS_DB_PASSWORD}
+  flyway:
+    default-schema: orders
+    user: ${ORDERS_MIGRATOR_USERNAME:orders_migrator}
+    password: ${ORDERS_MIGRATOR_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+inventory:
+  grpc-target: ${INVENTORY_GRPC_TARGET:inventory-service:9090}
