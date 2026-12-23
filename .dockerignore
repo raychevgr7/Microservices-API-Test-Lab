@@ -1,6 +1,9 @@
 .git/
 .github/
 **/target/
+**/src/test/
+e2e-tests/src/
+infrastructure/
 .env
 .env.*
 !.env.example

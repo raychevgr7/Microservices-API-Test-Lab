@@ -1,7 +1,7 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY . .
-RUN mvn --batch-mode -pl services/notification-service -am -DskipTests package
+RUN --mount=type=cache,id=microservices-lab-notification-service-m2,target=/root/.m2,sharing=locked mvn --batch-mode --no-transfer-progress -pl services/notification-service -am -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-jammy
 RUN apt-get update \

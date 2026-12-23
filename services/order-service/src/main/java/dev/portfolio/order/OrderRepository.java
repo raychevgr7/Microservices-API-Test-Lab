@@ -23,10 +23,6 @@ class OrderRepository {
                 (rs, row) -> new OrderResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getString(5), rs.getTimestamp(6).toInstant()), customerId, key);
     }
 
-    void updateStatus(UUID id, String status) {
-        jdbcTemplate.update("UPDATE orders SET status = ? WHERE id = ?", status, id);
-    }
-
     Optional<OrderResponse> findOwned(UUID id, String customerId) {
         return jdbcTemplate.query("SELECT id, customer_id, sku, quantity, status, created_at FROM orders WHERE id = ? AND customer_id = ?",
                 (rs, row) -> new OrderResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),

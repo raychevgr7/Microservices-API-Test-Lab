@@ -40,7 +40,6 @@ services/api-gateway            only public HTTP entry point
 services/order-service          REST order API and event publisher
 services/inventory-service      internal gRPC stock API
 services/notification-service   Kafka projection and GraphQL API
-test-support                    shared Testcontainers support
 e2e-tests                       gateway-level end-to-end tests
 infrastructure                  Docker Compose, PostgreSQL and Keycloak assets
 ```
