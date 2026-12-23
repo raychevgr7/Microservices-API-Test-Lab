@@ -3,10 +3,15 @@ name: Verify
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -14,4 +19,39 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn --batch-mode verify
+      - name: Run unit and integration tests
+        run: mvn --batch-mode verify
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-integration-test-reports
+          path: services/*/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check Docker and Compose
+        run: |
+          docker version
+          docker compose version
+      - name: Run end-to-end tests
+        run: mvn --batch-mode -Pe2e -pl e2e-tests verify
+      - name: Upload E2E test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-reports
+          path: e2e-tests/target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 7

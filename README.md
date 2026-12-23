@@ -64,10 +64,11 @@ Run `mvn verify` from the repository root with Docker running. Tests use isolate
 - Notification integration tests use a Kafka broker and PostgreSQL to verify event projection, duplicates, GraphQL ownership and dead-letter delivery; the GraphQL test uses a mock JWT decoder.
 - Gateway and Order security tests run their Spring Security chains with signed test tokens and a local test JWKS endpoint; they do not start Keycloak.
 
-## Planned testing strategy
+For full Gateway end-to-end tests, run `mvn -Pe2e -pl e2e-tests verify`. These tests create a separate disposable Docker Compose project with its own data and dynamically assigned localhost ports. They require Docker Compose 2.24.4 or newer and can take several minutes. See [the test plan](e2e-tests/TEST-PLAN.md) for the scenarios and isolation details.
 
-- Order integration tests cover the REST API, PostgreSQL and a real gRPC Inventory dependency.
-- Gateway E2E tests obtain a Keycloak token, create an order through the public entry point and wait until the corresponding notification is visible.
+The E2E profile uses real Keycloak users, exercises REST and GraphQL through the Gateway, and follows order processing through gRPC, PostgreSQL and Kafka. It does not use or alter the developer's running Compose project. The cleanup watchdog supports Windows and Linux; on Linux it requires `setsid` and `kill`. Testcontainers' Ryuk must be enabled and access the same Docker daemon as Compose.
+
+The GitHub Actions workflow runs the standard and E2E suites as separate checks on pushes and pull requests and uploads their test reports.
 
 ## End-to-end scenario
 
